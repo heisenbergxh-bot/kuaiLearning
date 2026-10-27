@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/http';
 import { db } from '../db';
 import type { Workspace } from '../types';
-import { upsertRemoteWorkspace } from '../api/workspaces';
+import { currentWorkspaceOwner, upsertRemoteWorkspace } from '../api/workspaces';
 import { useWorkspaceStore } from './useWorkspaceStore';
 import { synchronizeWorkspaceCache } from '../api/workspaceSync';
 
 vi.mock('../api/workspaces', () => ({
+  currentWorkspaceOwner: vi.fn(),
   deleteRemoteWorkspace: vi.fn(),
   upsertRemoteWorkspace: vi.fn(),
 }));
@@ -35,6 +36,7 @@ beforeEach(async () => {
     syncError: null,
   });
   vi.clearAllMocks();
+  vi.mocked(currentWorkspaceOwner).mockResolvedValue('account-a');
 });
 
 describe('workspace mission updates', () => {
@@ -56,6 +58,26 @@ describe('workspace mission updates', () => {
 });
 
 describe('workspace account isolation', () => {
+  it('persists ownership before an unsuccessful first upload', async () => {
+    vi.mocked(upsertRemoteWorkspace).mockRejectedValue(new Error('offline'));
+    const created = await useWorkspaceStore.getState().createWorkspace('New workspace');
+    await expect(db.workspaces.get(created.id)).resolves.toMatchObject({ ownerSubject: 'account-a', pendingCreation: true });
+    expect(useWorkspaceStore.getState().workspaces).toContainEqual(created);
+  });
+
+  it('clears pending creation after a successful first upload', async () => {
+    vi.mocked(upsertRemoteWorkspace).mockResolvedValue({} as never);
+    const created = await useWorkspaceStore.getState().createWorkspace('New workspace');
+    expect((await db.workspaces.get(created.id))?.pendingCreation).toBe(false);
+  });
+
+  it('does not create an unowned workspace when identity cannot be confirmed', async () => {
+    vi.mocked(currentWorkspaceOwner).mockRejectedValue(new Error('offline'));
+    await expect(useWorkspaceStore.getState().createWorkspace('New workspace')).rejects.toThrow('offline');
+    expect(await db.workspaces.count()).toBe(1);
+    expect(upsertRemoteWorkspace).not.toHaveBeenCalled();
+  });
+
   it('hides cached workspaces until the server confirms the current account', async () => {
     let resolveSync!: (workspaces: Workspace[]) => void;
     vi.mocked(synchronizeWorkspaceCache).mockImplementation(() => new Promise(resolve => { resolveSync = resolve; }));

@@ -1,6 +1,8 @@
 // === Core Data Types for KuaiLearning ===
 
 export interface Workspace {
+  ownerSubject?: string;
+  pendingCreation?: boolean;
   id: string;
   name: string;
   mission: Mission;

@@ -2,11 +2,13 @@ import { db, deleteLocalWorkspaceData } from '../db';
 import type { Workspace } from '../types';
 import {
   listRemoteWorkspaces,
+  currentWorkspaceOwner,
   upsertRemoteWorkspace,
   workspaceFromRemote,
 } from './workspaces';
 
 export async function synchronizeWorkspaceCache(localWorkspaces: Workspace[]): Promise<Workspace[]> {
+  const ownerSubject = await currentWorkspaceOwner();
   const remoteWorkspaces = await listRemoteWorkspaces();
   const localById = new Map(localWorkspaces.map(workspace => [workspace.id, workspace]));
   const synchronized = new Map<string, Workspace>();
@@ -24,6 +26,18 @@ export async function synchronizeWorkspaceCache(localWorkspaces: Workspace[]): P
       synchronized.set(local.id, workspaceFromRemote(saved));
     } else {
       synchronized.set(remote.id, workspaceFromRemote(remote));
+    }
+  }
+
+  const remoteIds = new Set(remoteWorkspaces.map(item => item.id));
+  for (const local of localWorkspaces) {
+    if (remoteIds.has(local.id) || !local.pendingCreation || local.ownerSubject !== ownerSubject) continue;
+    try {
+      const saved = await upsertRemoteWorkspace(local);
+      synchronized.set(local.id, workspaceFromRemote(saved));
+    } catch {
+      // Keep this account's pending creation visible and retry on the next load.
+      synchronized.set(local.id, local);
     }
   }
 

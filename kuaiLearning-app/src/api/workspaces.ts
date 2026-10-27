@@ -1,6 +1,12 @@
 import type { Mission, Workspace } from '../types';
 import { requestJson, requestNoContent } from './http';
 
+export async function currentWorkspaceOwner(): Promise<string> {
+  const user = await requestJson<{ subject: string }>('/api/v1/me', { cache: 'no-store' });
+  if (!user.subject) throw new Error('Cannot confirm workspace owner');
+  return user.subject;
+}
+
 interface RemoteMission {
   topic: string;
   why: string;

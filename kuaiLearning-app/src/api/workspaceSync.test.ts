@@ -5,6 +5,7 @@ import type { Workspace } from '../types';
 import { synchronizeWorkspaceCache } from './workspaceSync';
 import {
   listRemoteWorkspaces,
+  currentWorkspaceOwner,
   upsertRemoteWorkspace,
   type RemoteWorkspace,
 } from './workspaces';
@@ -14,6 +15,7 @@ vi.mock('./workspaces', async importOriginal => {
   return {
     ...original,
     listRemoteWorkspaces: vi.fn(),
+    currentWorkspaceOwner: vi.fn(),
     upsertRemoteWorkspace: vi.fn(),
   };
 });
@@ -60,9 +62,41 @@ beforeEach(async () => {
     await Promise.all(db.tables.map(table => table.clear()));
   });
   vi.clearAllMocks();
+  vi.mocked(currentWorkspaceOwner).mockResolvedValue('account-a');
 });
 
 describe('workspace synchronization', () => {
+  it('retries a pending creation belonging to the current account', async () => {
+    const pending = { ...localWorkspace, ownerSubject: 'account-a', pendingCreation: true };
+    await db.workspaces.add(pending);
+    vi.mocked(listRemoteWorkspaces).mockResolvedValue([]);
+    vi.mocked(upsertRemoteWorkspace).mockResolvedValue({ ...deletedRemote, status: 'active' });
+    const result = await synchronizeWorkspaceCache([pending]);
+    expect(upsertRemoteWorkspace).toHaveBeenCalledWith(pending);
+    expect(result).toHaveLength(1);
+    expect((await db.workspaces.get(pending.id))?.pendingCreation).toBeFalsy();
+  });
+
+  it('keeps a pending creation visible when retry fails', async () => {
+    const pending = { ...localWorkspace, ownerSubject: 'account-a', pendingCreation: true };
+    vi.mocked(listRemoteWorkspaces).mockResolvedValue([]);
+    vi.mocked(upsertRemoteWorkspace).mockRejectedValue(new Error('offline'));
+    expect(await synchronizeWorkspaceCache([pending])).toEqual([pending]);
+    await expect(db.workspaces.get(pending.id)).resolves.toEqual(pending);
+  });
+
+  it('never uploads or displays another account pending creation', async () => {
+    vi.mocked(listRemoteWorkspaces).mockResolvedValue([]);
+    expect(await synchronizeWorkspaceCache([{ ...localWorkspace, ownerSubject: 'account-b', pendingCreation: true }])).toEqual([]);
+    expect(upsertRemoteWorkspace).not.toHaveBeenCalled();
+  });
+
+  it('honors tombstones even for pending creations', async () => {
+    vi.mocked(listRemoteWorkspaces).mockResolvedValue([deletedRemote]);
+    expect(await synchronizeWorkspaceCache([{ ...localWorkspace, ownerSubject: 'account-a', pendingCreation: true }])).toEqual([]);
+    expect(upsertRemoteWorkspace).not.toHaveBeenCalled();
+  });
+
   it('keeps an unclaimed local workspace private when the account has no server copy', async () => {
     vi.mocked(listRemoteWorkspaces).mockResolvedValue([]);
     await db.workspaces.add(localWorkspace);

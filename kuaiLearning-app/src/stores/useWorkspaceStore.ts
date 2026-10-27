@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { Workspace } from '../types';
 import { db, deleteLocalWorkspaceData, generateId } from '../db';
-import { deleteRemoteWorkspace, upsertRemoteWorkspace } from '../api/workspaces';
+import { currentWorkspaceOwner, deleteRemoteWorkspace, upsertRemoteWorkspace } from '../api/workspaces';
 import { synchronizeWorkspaceCache } from '../api/workspaceSync';
 import { ApiError } from '../api/http';
 
@@ -38,15 +38,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const activeId = workspaces.some(item => item.id === previousActiveId)
         ? previousActiveId
         : workspaces[0]?.id || null;
-      set({ workspaces, activeId, loading: false, initialized: true, syncError: null });
+      set({ workspaces, activeId, loading: false, initialized: true,
+        syncError: workspaces.some(item => item.pendingCreation) ? '工作区尚未上传，请重试同步。' : null });
     } catch (reason) {
       set({ workspaces: [], activeId: null, loading: false, initialized: true, syncError: syncErrorMessage(reason) });
     }
   },
 
   createWorkspace: async (name: string) => {
+    const ownerSubject = await currentWorkspaceOwner();
     const now = Date.now();
     const ws: Workspace = {
+      ownerSubject,
+      pendingCreation: true,
       id: generateId(),
       name,
       mission: { topic: '', why: '', successLooksLike: [], constraints: '', outOfScope: '' },
@@ -59,6 +63,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set({ workspaces, activeId: ws.id });
     try {
       await upsertRemoteWorkspace(ws);
+      await db.workspaces.update(ws.id, { pendingCreation: false });
+      ws.pendingCreation = false;
+      set({ workspaces: get().workspaces.map(item => item.id === ws.id ? { ...item, pendingCreation: false } : item) });
       set({ syncError: null });
     } catch (reason) {
       set({ syncError: syncErrorMessage(reason) });
