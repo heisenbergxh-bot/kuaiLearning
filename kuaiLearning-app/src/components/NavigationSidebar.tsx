@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useWorkspaceStore } from '../stores/useWorkspaceStore';
 import { useTranslation } from '../i18n/useTranslation';
 import { MissionChat } from './MissionChat';
 import { AppIcon, type AppIconName } from './AppIcon';
 import type { Workspace } from '../types';
 import { useAuth } from '../auth/authContext';
+import { listExams } from '../api/exams';
 
 interface NavigationSidebarProps {
+  inExams: boolean;
   collapsed: boolean;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -16,6 +18,7 @@ interface NavigationSidebarProps {
 function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
   const { workspaces, activeId, syncError, setActive, deleteWorkspace, loadWorkspaces } = useWorkspaceStore();
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const [chatOpen, setChatOpen] = useState(false);
 
   const handleDelete = async (workspace: Workspace) => {
@@ -36,7 +39,7 @@ function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
       <div className={`space-y-1 ${collapsed ? 'lg:hidden' : ''}`}>
         {workspaces.map(workspace => (
           <div key={workspace.id} className="group flex items-center gap-1">
-            <button type="button" onClick={() => setActive(workspace.id)} className={`min-w-0 flex-1 truncate rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${workspace.id === activeId ? 'bg-[var(--color-accent-light)] font-medium text-[var(--color-accent)]' : 'text-[var(--color-text)] hover:bg-[var(--color-bg-subtle)]'}`}>{workspace.name}</button>
+            <button type="button" onClick={() => { setActive(workspace.id); navigate(`/workspace/${workspace.id}/mission`); }} className={`min-w-0 flex-1 truncate rounded-lg px-2.5 py-2 text-left text-sm transition-colors ${workspace.id === activeId ? 'bg-[var(--color-accent-light)] font-medium text-[var(--color-accent)]' : 'text-[var(--color-text)] hover:bg-[var(--color-bg-subtle)]'}`}>{workspace.name}</button>
             <button type="button" onClick={() => handleDelete(workspace)} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--color-text-muted)] opacity-100 transition-all hover:bg-[var(--color-danger-bg)] hover:text-[var(--color-danger)] sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" title={t('delete')} aria-label={`${t('delete')} ${workspace.name}`}>
               <AppIcon name="trash" className="h-3.5 w-3.5" />
             </button>
@@ -58,16 +61,31 @@ function WorkspaceSwitcher({ collapsed }: { collapsed: boolean }) {
 const LIBRARY_PATHS = ['/references', '/glossary', '/records', '/resources'];
 const LIBRARY_OPEN_KEY = 'kuai-sidebar-library';
 
-export function NavigationSidebar({ collapsed, mobileOpen, onCloseMobile }: NavigationSidebarProps) {
+export function NavigationSidebar({ inExams, collapsed, mobileOpen, onCloseMobile }: NavigationSidebarProps) {
   const activeId = useWorkspaceStore(state => state.activeId);
   const { t, lang } = useTranslation();
   const location = useLocation();
   const { user, logout } = useAuth();
+  const [managerSubject, setManagerSubject] = useState<string | null>(null);
+  useEffect(() => {
+    if (!inExams) return;
+    let active = true;
+    void listExams().then(data => {
+      if (active) setManagerSubject(data.can_manage ? user.subject : null);
+    }).catch(() => { if (active) setManagerSubject(null); });
+    return () => { active = false; };
+  }, [inExams, user.subject, location.pathname]);
   const workspacePath = `/workspace/${activeId || 'new'}`;
-  const primaryLinks: Array<{ to: string; label: string; icon: AppIconName }> = [
+  const examLinks: Array<{ to: string; label: string; icon: AppIconName }> = [
+    { to: '/exams', label: lang === 'zh' ? '考试题库' : 'Exam banks', icon: 'brain' },
+    { to: '/exams/history', label: lang === 'zh' ? '我的练习' : 'My practice', icon: 'notes' },
+    { to: '/exams/wrong', label: lang === 'zh' ? '错题集' : 'Mistakes', icon: 'file' },
+  ];
+  if (managerSubject === user.subject) examLinks.push({ to: '/exams/manage', label: lang === 'zh' ? '题库管理' : 'Manage banks', icon: 'file' });
+  const primaryLinks: Array<{ to: string; label: string; icon: AppIconName }> = inExams ? examLinks : [
     { to: `${workspacePath}/mission`, label: t('mission'), icon: 'target' },
     { to: `${workspacePath}/lessons`, label: t('lessons'), icon: 'book' },
-    { to: `${workspacePath}/quiz`, label: t('quizBank'), icon: 'brain' },
+    { to: `${workspacePath}/quiz`, label: lang === 'zh' ? '课内题库' : 'Course quizzes', icon: 'brain' },
   ];
   const libraryLinks: Array<{ to: string; label: string; icon: AppIconName }> = [
     { to: `${workspacePath}/references`, label: lang === 'zh' ? '速查资料' : 'References', icon: 'file' },
@@ -103,15 +121,15 @@ export function NavigationSidebar({ collapsed, mobileOpen, onCloseMobile }: Navi
         <button type="button" onClick={onCloseMobile} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--color-bg-subtle)] lg:hidden" aria-label={lang === 'zh' ? '关闭导航' : 'Close navigation'}><AppIcon name="close" className="h-5 w-5" /></button>
       </div>
 
-      <WorkspaceSwitcher collapsed={collapsed} />
+      {!inExams && <WorkspaceSwitcher collapsed={collapsed} />}
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
-        {primaryLinks.map(link => <NavLink key={link.to} to={link.to} className={linkClass} title={collapsed ? link.label : undefined}><AppIcon name={link.icon} className="h-[18px] w-[18px] shrink-0" /><span className={collapsed ? 'lg:hidden' : ''}>{link.label}</span></NavLink>)}
-        <div className="pt-3">
+        {primaryLinks.map(link => <NavLink key={link.to} to={link.to} end={inExams && link.to !== '/exams/wrong'} className={({ isActive }) => linkClass({ isActive: isActive || (link.to === '/exams' && location.pathname.startsWith('/exams/banks/')) })} title={collapsed ? link.label : undefined}><AppIcon name={link.icon} className="h-[18px] w-[18px] shrink-0" /><span className={collapsed ? 'lg:hidden' : ''}>{link.label}</span></NavLink>)}
+        {!inExams && <div className="pt-3">
           <button type="button" onClick={toggleLibrary} className={`flex h-9 w-full items-center rounded-lg text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)] ${collapsed ? 'lg:justify-center lg:px-0' : 'justify-between px-3'}`} aria-expanded={libraryOpen} title={collapsed ? t('library') : undefined}>
             <span className={collapsed ? 'lg:hidden' : ''}>{t('library')}</span><AppIcon name="chevron" className={`h-3.5 w-3.5 transition-transform ${libraryOpen ? 'rotate-90' : ''}`} />
           </button>
           {(libraryOpen || collapsed) && <div className="mt-1 space-y-1">{libraryLinks.map(link => <NavLink key={link.to} to={link.to} className={linkClass} title={collapsed ? link.label : undefined}><AppIcon name={link.icon} className="h-[18px] w-[18px] shrink-0" /><span className={collapsed ? 'lg:hidden' : ''}>{link.label}</span></NavLink>)}</div>}
-        </div>
+        </div>}
       </nav>
 
       <div className="border-t border-[var(--color-border)] p-3">

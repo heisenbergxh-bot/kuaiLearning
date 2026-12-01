@@ -1,3 +1,4 @@
+from app.models import exams as exams
 from app.models.entities import (
     AuthIdentity,
     AuthLoginState,

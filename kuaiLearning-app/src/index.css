@@ -287,3 +287,15 @@ button, a {
   from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .feynman-avatar {
+    animation: feynman-avatar-in 320ms ease-out;
+  }
+}
+
+@keyframes feynman-avatar-in {
+  0% { transform: scale(0.8); }
+  65% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}

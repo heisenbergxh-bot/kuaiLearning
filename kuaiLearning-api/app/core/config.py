@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     model_name: str = "deepseek-chat"
     model_timeout_seconds: int = Field(default=180, ge=5, le=600)
     ai_config_admin_subjects: list[str] = Field(default_factory=list)
+    exam_admin_subjects: list[str] = Field(default_factory=list)
     ai_config_encryption_key: SecretStr = SecretStr("")
     knowledge_upload_dir: str = "/opt/kuailearning/uploads"
     knowledge_max_upload_bytes: int = Field(default=209_715_200, ge=1_048_576)

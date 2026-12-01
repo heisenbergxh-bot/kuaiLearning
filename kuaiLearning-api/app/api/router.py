@@ -5,6 +5,7 @@ from app.api.routes import (
     ai_settings,
     auth,
     embedding_settings,
+    exams,
     health,
     identity,
     knowledge,
@@ -14,6 +15,7 @@ from app.api.routes import (
 )
 
 api_router = APIRouter()
+api_router.include_router(exams.router)
 api_router.include_router(ai_completion.router)
 api_router.include_router(ai_settings.router)
 api_router.include_router(embedding_settings.router)

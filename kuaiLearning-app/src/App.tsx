@@ -5,6 +5,9 @@ import { MissionPage } from './pages/MissionPage';
 import { LessonsPage } from './pages/LessonsPage';
 import { LessonDetailPage } from './pages/LessonDetailPage';
 import { QuizBankPage } from './pages/QuizBankPage';
+import { ExamsPage, ExamManagePage } from './pages/ExamsPage';
+import { ExamQuestionListPage } from './pages/ExamQuestionListPage';
+import { ExamPracticePage } from './pages/ExamPracticePage';
 import { ReferencesPage } from './pages/ReferencesPage';
 import { LearningRecordsPage } from './pages/LearningRecordsPage';
 import { GlossaryPage } from './pages/GlossaryPage';
@@ -15,6 +18,8 @@ import { AuthGate } from './auth/AuthGate';
 import { useSettingsStore } from './stores/useSettingsStore';
 import { applyTheme, darkModeQuery } from './lib/theme';
 import { WorkspaceAccessGate } from './components/WorkspaceAccessGate';
+import { useAuth } from './auth/authContext';
+import { readSectionPath } from './lib/sectionNavigation';
 
 function AppContent() {
   const { loadWorkspaces } = useWorkspaceStore();
@@ -43,7 +48,15 @@ export default function App() {
         <Routes>
           <Route element={<AppContent />}>
             <Route path="/" element={<RootRedirect />} />
+            <Route path="/learn" element={<StudyHome />} />
             <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/exams" element={<ExamsPage />} />
+            <Route path="/exams/history" element={<ExamsPage history />} />
+            <Route path="/exams/banks/:bankId/questions" element={<ExamQuestionListPage />} />
+            <Route path="/exams/wrong" element={<ExamsPage wrong />} />
+            <Route path="/exams/wrong/:bankId" element={<ExamQuestionListPage wrong />} />
+            <Route path="/exams/manage" element={<ExamManagePage />} />
+            <Route path="/exams/practice/:runId" element={<ExamPracticePage />} />
             <Route path="/workspace/:workspaceId" element={<WorkspaceAccessGate />}>
               <Route path="mission" element={<MissionPage />} />
               <Route path="lessons" element={<LessonsPage />} />
@@ -63,6 +76,11 @@ export default function App() {
 }
 
 function RootRedirect() {
+  const { user } = useAuth();
+  return <Navigate to={readSectionPath(user.subject, 'last') || '/learn'} replace />;
+}
+
+function StudyHome() {
   const { workspaces, activeId, initialized } = useWorkspaceStore();
   if (!initialized) {
     return <div className="py-16 text-center text-sm text-[var(--color-text-muted)]">正在加载当前账号的工作区…</div>;
