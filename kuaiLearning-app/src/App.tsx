@@ -7,7 +7,7 @@ import { LessonDetailPage } from './pages/LessonDetailPage';
 import { QuizBankPage } from './pages/QuizBankPage';
 import { ExamsPage, ExamManagePage } from './pages/ExamsPage';
 import { ExamQuestionListPage } from './pages/ExamQuestionListPage';
-import { ExamPracticePage } from './pages/ExamPracticePage';
+import { ExamPracticeEntry, ExamPracticePage } from './pages/ExamPracticePage';
 import { ReferencesPage } from './pages/ReferencesPage';
 import { LearningRecordsPage } from './pages/LearningRecordsPage';
 import { GlossaryPage } from './pages/GlossaryPage';
@@ -53,7 +53,8 @@ export default function App() {
             <Route path="/exams" element={<ExamsPage />} />
             <Route path="/exams/history" element={<ExamsPage history />} />
             <Route path="/exams/banks/:bankId/questions" element={<ExamQuestionListPage />} />
-            <Route path="/exams/wrong" element={<ExamsPage wrong />} />
+            <Route path="/exams/banks/:bankId/practice" element={<ExamPracticeEntry />} />
+            <Route path="/exams/wrong" element={<Navigate to="/exams" replace />} />
             <Route path="/exams/wrong/:bankId" element={<ExamQuestionListPage wrong />} />
             <Route path="/exams/manage" element={<ExamManagePage />} />
             <Route path="/exams/practice/:runId" element={<ExamPracticePage />} />

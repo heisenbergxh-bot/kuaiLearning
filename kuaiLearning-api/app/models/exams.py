@@ -61,7 +61,7 @@ class ExamRun(IdMixin, TimestampMixin, Base):
 class ExamAttempt(IdMixin, TimestampMixin, Base):
     __tablename__ = "exam_attempts"
     __table_args__ = (
-        UniqueConstraint("run_id", "question_id", name="uq_exam_attempt_run_question"),
+        Index("ix_exam_attempt_run_question", "run_id", "question_id"),
         Index(
             "ix_exam_attempt_owner_question_time", "owner_subject", "question_id", "recorded_at_ns"
         ),

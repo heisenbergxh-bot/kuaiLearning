@@ -79,7 +79,6 @@ export function NavigationSidebar({ inExams, collapsed, mobileOpen, onCloseMobil
   const examLinks: Array<{ to: string; label: string; icon: AppIconName }> = [
     { to: '/exams', label: lang === 'zh' ? '考试题库' : 'Exam banks', icon: 'brain' },
     { to: '/exams/history', label: lang === 'zh' ? '我的练习' : 'My practice', icon: 'notes' },
-    { to: '/exams/wrong', label: lang === 'zh' ? '错题集' : 'Mistakes', icon: 'file' },
   ];
   if (managerSubject === user.subject) examLinks.push({ to: '/exams/manage', label: lang === 'zh' ? '题库管理' : 'Manage banks', icon: 'file' });
   const primaryLinks: Array<{ to: string; label: string; icon: AppIconName }> = inExams ? examLinks : [
@@ -123,7 +122,7 @@ export function NavigationSidebar({ inExams, collapsed, mobileOpen, onCloseMobil
 
       {!inExams && <WorkspaceSwitcher collapsed={collapsed} />}
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-3">
-        {primaryLinks.map(link => <NavLink key={link.to} to={link.to} end={inExams && link.to !== '/exams/wrong'} className={({ isActive }) => linkClass({ isActive: isActive || (link.to === '/exams' && location.pathname.startsWith('/exams/banks/')) })} title={collapsed ? link.label : undefined}><AppIcon name={link.icon} className="h-[18px] w-[18px] shrink-0" /><span className={collapsed ? 'lg:hidden' : ''}>{link.label}</span></NavLink>)}
+        {primaryLinks.map(link => <NavLink key={link.to} to={link.to} end={inExams} className={({ isActive }) => linkClass({ isActive: isActive || (link.to === '/exams' && /^\/exams\/(banks|wrong)\//.test(location.pathname)) })} title={collapsed ? link.label : undefined}><AppIcon name={link.icon} className="h-[18px] w-[18px] shrink-0" /><span className={collapsed ? 'lg:hidden' : ''}>{link.label}</span></NavLink>)}
         {!inExams && <div className="pt-3">
           <button type="button" onClick={toggleLibrary} className={`flex h-9 w-full items-center rounded-lg text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-text-muted)] transition-colors hover:bg-[var(--color-bg-subtle)] ${collapsed ? 'lg:justify-center lg:px-0' : 'justify-between px-3'}`} aria-expanded={libraryOpen} title={collapsed ? t('library') : undefined}>
             <span className={collapsed ? 'lg:hidden' : ''}>{t('library')}</span><AppIcon name="chevron" className={`h-3.5 w-3.5 transition-transform ${libraryOpen ? 'rotate-90' : ''}`} />

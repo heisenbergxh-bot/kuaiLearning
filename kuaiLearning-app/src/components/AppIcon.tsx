@@ -4,7 +4,7 @@ export type AppIconName =
   | 'target' | 'book' | 'brain' | 'file' | 'glossary' | 'notes' | 'resources'
   | 'settings' | 'plus' | 'trash' | 'chevron' | 'panel' | 'menu' | 'close'
   | 'sun' | 'moon' | 'monitor' | 'logout' | 'user' | 'sparkles' | 'warning'
-  | 'upload' | 'search' | 'refresh' | 'check' | 'route';
+  | 'upload' | 'search' | 'refresh' | 'check' | 'route' | 'arrow-left';
 
 interface AppIconProps {
   name: AppIconName;
@@ -24,6 +24,7 @@ const paths: Record<AppIconName, ReactNode> = {
   plus: <path d="M12 5v14M5 12h14"/>,
   trash: <><path d="M3 6h18M8 6V4h8v2M19 6l-1 15H6L5 6M10 11v6M14 11v6"/></>,
   chevron: <path d="m9 18 6-6-6-6"/>,
+  'arrow-left': <path d="m12 19-7-7 7-7M5 12h14"/>,
   panel: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16m6-5-3-3 3-3"/></>,
   menu: <path d="M4 6h16M4 12h16M4 18h16"/>,
   close: <path d="m6 6 12 12M18 6 6 18"/>,

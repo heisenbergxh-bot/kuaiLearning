@@ -1,4 +1,5 @@
 import asyncio
+import random
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -147,6 +148,80 @@ async def test_answers_hidden_drafts_resume_exact_grading_review_and_owner_isola
 
 
 @pytest.mark.asyncio
+async def test_one_bank_practice_reuses_progress_and_allows_retake() -> None:
+    async with exam_app() as (client, _):
+        bank = await upload(client, ROWS)
+        await client.post(f"{ROOT}/{bank}/publish", json={})
+        legacy = await start(client, bank, mode="sequential", limit=None)
+        legacy = await action(client, legacy, "submit", selected=["B"])
+        legacy = await action(client, legacy, "next")
+        await action(client, legacy, "save", selected=["B"])
+
+        entry = f"{ROOT}/{bank}/practice"
+        response = await client.post(entry, json={})
+        assert response.status_code == 200, response.text
+        practice_id = response.json()["id"]
+        assert (await client.post(entry, json={})).json()["id"] == practice_id
+        run = (await client.get(f"{ROOT}/runs/{practice_id}")).json()
+        assert run["bank_answered"] == 1 and run["bank_total"] == 4
+        assert run["answered_positions"] == run["wrong_positions"] == [0]
+        assert run["question"]["number"] == 2 and run["state"]["selected"] == ["B"]
+
+        run = await action(client, run, "change_mode", mode="wrong")
+        assert run["id"] == practice_id and run["question_numbers"] == [1]
+        assert run["state"]["retaking"] and "feedback" not in run["state"]
+        run = await action(client, run, "submit", selected=["A"])
+        assert run["wrong_count"] == 0 and run["bank_answered"] == 1
+        assert run["state"]["correct"]
+        run = await action(client, run, "redo")
+        assert not run["state"].get("submitted") and "feedback" not in run["state"]
+        run = await action(client, run, "submit", selected=["A"])
+        run = await action(client, run, "change_mode", mode="sequential")
+        assert run["id"] == practice_id and run["answered_positions"] == [0]
+        run = await action(client, run, "jump", target=1)
+        assert run["state"]["selected"] == ["B"]
+        assert (await client.get(ROOT)).json()["items"][0]["has_practice"] is True
+        client.headers["X-Debug-User"] = "bob"
+        assert (await client.get(f"{ROOT}/runs/{practice_id}")).status_code == 404
+        response = await client.post(entry, json={})
+        assert response.json()["id"] != practice_id
+
+
+@pytest.mark.asyncio
+async def test_practice_history_lists_individual_runs_with_private_progress() -> None:
+    async with exam_app() as (client, _):
+        bank = await upload(client, ROWS)
+        await client.post(f"{ROOT}/{bank}/publish", json={})
+        unfinished = await start(client, bank, mode="random", limit=3)
+        finished = await start(client, bank, mode="sequential", kind=0)
+        finished = await action(client, finished, "submit", selected=["A"])
+        await action(client, finished, "next")
+
+        response = await client.get(f"{ROOT}/history", params={"limit": 1})
+        assert response.status_code == 200
+        assert response.headers["Cache-Control"] == "no-store"
+        first = response.json()
+        assert first["next_offset"] == 1 and len(first["items"]) == 1
+        next_page = (await client.get(f"{ROOT}/history", params={"limit": 1, "offset": 1})).json()
+        assert next_page["next_offset"] is None and len(next_page["items"]) == 1
+        by_id = {item["id"]: item for item in first["items"] + next_page["items"]}
+        assert by_id[finished["id"]] == {
+            "id": finished["id"],
+            "title": "制度考试",
+            "mode": "sequential",
+            "total": 1,
+            "answered": 1,
+            "done": True,
+            "updated_at": by_id[finished["id"]]["updated_at"],
+        }
+        pending = by_id[unfinished["id"]]
+        assert (pending["done"], pending["total"], pending["answered"]) == (False, 3, 0)
+        assert pending["mode"] == "random" and pending["updated_at"].endswith(("Z", "+00:00"))
+        client.headers["X-Debug-User"] = "bob"
+        assert (await client.get(f"{ROOT}/history")).json() == {"items": [], "next_offset": None}
+
+
+@pytest.mark.asyncio
 async def test_browse_questions_filters_pages_and_hides_answers() -> None:
     async with exam_app() as (client, _):
         bank = await upload(client, ROWS)
@@ -166,6 +241,63 @@ async def test_browse_questions_filters_pages_and_hides_answers() -> None:
         result = await client.get(url, params={"q": "阐述", "kind": 3, "sheet": question["source"]})
         assert result.json()["total"] == 1
         assert (await client.get(url, params={"q": "%"})).json()["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_sequential_and_shuffled_runs_keep_original_numbers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(random.SystemRandom, "shuffle", lambda _rng, items: items.reverse())
+    async with exam_app() as (client, _):
+        bank = await upload(client, ROWS)
+        await client.post(f"{ROOT}/{bank}/publish", json={})
+        ordered = await start(client, bank, mode="sequential", limit=None)
+        assert ordered["question_numbers"] == [1, 2, 3, 4]
+        filtered = await start(client, bank, mode="sequential", kind=2)
+        assert filtered["question_numbers"] == [3] and filtered["question"]["number"] == 3
+        shuffled = await start(client, bank, mode="random", limit=None)
+        assert shuffled["question_numbers"] == [4, 3, 2, 1]
+        moved = await action(client, shuffled, "jump", target=3)
+        assert moved["question"]["number"] == 1 and moved["mode"] == "random"
+        restored = (await client.get(f"{ROOT}/runs/{moved['id']}")).json()
+        assert restored["question_numbers"] == shuffled["question_numbers"]
+
+
+@pytest.mark.asyncio
+async def test_jumping_preserves_drafts_answers_and_unvisited_questions() -> None:
+    async with exam_app() as (client, _):
+        bank = await upload(client, ROWS)
+        await client.post(f"{ROOT}/{bank}/publish", json={})
+        run = await start(client, bank, mode="sequential", limit=None)
+        run = await action(client, run, "save", selected=["A"], uncertain=True)
+        run = await action(client, run, "jump", target=2)
+        assert run["state"] == {} and run["remaining"] == 4
+        assert run["answered_positions"] == run["skipped_positions"] == []
+        run = await action(client, run, "submit", selected=["A", "C"])
+        run = await action(client, run, "jump", target=0)
+        assert run["state"]["selected"] == ["A"] and run["state"]["uncertain"] is True
+        assert "feedback" not in run["state"]
+        run = await action(client, run, "skip", selected=["A"], uncertain=True)
+        assert run["skipped_positions"] == [0] and run["answered_positions"] == [2]
+        run = await action(client, run, "jump", target=2)
+        assert run["state"]["submitted"] and run["state"]["correct"]
+        assert run["state"]["selected"] == ["A", "C"]
+        assert run["state"]["feedback"]["explanation"] == "解释三"
+        run = await action(client, run, "jump", target=3)
+        run = await action(client, run, "submit", text="我的答复")
+        run = await action(client, run, "assess", assessment="partial")
+        run = await action(client, run, "next")
+        assert not run["done"] and run["position"] == 1
+        assert run["remaining"] == 1 and run["answered_positions"] == [2, 3]
+        run = await action(client, run, "jump", target=3)
+        assert run["state"]["text"] == "我的答复" and run["state"]["assessment"] == "partial"
+        run = await action(client, run, "jump", target=0)
+        assert run["skipped_positions"] == [0]
+        assert run["state"]["selected"] == ["A"]
+        run = await action(client, run, "submit", selected=["A"])
+        assert run["answered_positions"] == [0, 2, 3] and run["skipped_positions"] == []
+        item = (await client.get(ROOT)).json()["items"][0]
+        assert item["answered"] == 3
 
 
 @pytest.mark.asyncio
@@ -201,6 +333,8 @@ async def test_mistakes_follow_latest_result_and_are_private() -> None:
         retry = await start(client, bank, mode="wrong")
         assert retry["total"] == 1 and retry["question"]["id"] == written["question"]["id"]
         retry = await action(client, retry, "submit", text="我的完整回答")
+        assert (await client.get(url, params={"wrong": True})).json()["total"] == 1
+        assert (await client.get(ROOT)).json()["items"][0]["wrong"] == 1
         await action(client, retry, "assess", assessment="mastered")
         assert (await client.get(url, params={"wrong": True})).json()["total"] == 0
         assert (await client.get(ROOT)).json()["items"][0]["wrong"] == 0
@@ -351,7 +485,7 @@ async def test_failed_teacher_does_not_change_assistance_and_background_is_separ
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("transition", ["stay", "advance", "retry"])
+@pytest.mark.parametrize("transition", ["stay", "advance", "retry", "jump_back"])
 async def test_model_latency_does_not_block_answers_or_attach_reply_to_next_question(
     transition: str,
 ) -> None:
@@ -381,6 +515,10 @@ async def test_model_latency_does_not_block_answers_or_attach_reply_to_next_ques
             if transition == "retry":
                 run = await asyncio.wait_for(action(client, run, "skip"), 5)
                 run = await action(client, run, "retry_skipped")
+                assert run["question"]["id"] == original_question
+            elif transition == "jump_back":
+                run = await asyncio.wait_for(action(client, run, "jump", target=1), 5)
+                run = await action(client, run, "jump", target=0)
                 assert run["question"]["id"] == original_question
             else:
                 selected = ["A" if run["question"]["kind"] == 0 else "B"]

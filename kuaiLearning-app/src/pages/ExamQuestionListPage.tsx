@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { examSections, listExamQuestions, startExam } from '../api/exams';
+import { examSections, listExamQuestions, openExamPractice } from '../api/exams';
 import type { ExamQuestionList } from '../api/exams';
 import { ExamMarkdown } from '../components/ExamMarkdown';
 import { useTranslation } from '../i18n/useTranslation';
@@ -77,7 +77,7 @@ function QuestionList({ bankId, wrong }: { bankId: string; wrong: boolean }) {
     setStarting(true);
     setStartError('');
     try {
-      const run = await startExam(bankId, 'wrong', kind ? Number(kind) : null, sheet || null, pageSize, search || undefined);
+      const run = await openExamPractice(bankId, 'wrong');
       navigate(`/exams/practice/${run.id}`, { state: { practiceOrigin: location.pathname + location.search } });
     } catch (reason) {
       setStartError(examError(reason));
@@ -93,8 +93,8 @@ function QuestionList({ bankId, wrong }: { bankId: string; wrong: boolean }) {
   const answerView = (value: string | string[]) => Array.isArray(value) ? <p>{value.join('、')}</p> : <ExamMarkdown>{value}</ExamMarkdown>;
 
   return <div className="space-y-5 text-[var(--color-text)]">
-    <Link className="text-sm text-[var(--color-accent)] hover:underline" to={wrong ? '/exams/wrong' : '/exams'}>
-      ← {wrong ? tr('返回错题集', 'Back to mistakes') : tr('返回考试题库', 'Back to exam banks')}
+    <Link className="text-sm text-[var(--color-accent)] hover:underline" to="/exams">
+      ← {tr('返回考试题库', 'Back to exam banks')}
     </Link>
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div>
@@ -143,6 +143,7 @@ function QuestionList({ bankId, wrong }: { bankId: string; wrong: boolean }) {
     {data?.items.map(question => <article key={question.id} className={`${examPanel} space-y-3`}>
       <div className="flex flex-wrap gap-2 text-xs text-[var(--color-text-muted)]">
         <span className="font-medium text-[var(--color-accent)]">{labels[question.kind]}</span>
+        {question.number !== undefined && <span>{tr(`第 ${question.number} 题`, `Question ${question.number}`)}</span>}
         <span>{question.source} · {tr(`原表第 ${question.source_row} 行`, `Row ${question.source_row}`)}</span>
       </div>
       <ExamMarkdown>{question.content}</ExamMarkdown>

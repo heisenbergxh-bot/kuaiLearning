@@ -19,6 +19,7 @@ beforeEach(() => {
   server = { id: 'run', bank_id: 'bank', title: '考试', position: 0, total: 2, revision: 0, done: false,
     question: { id: 'q1', kind: 2, content: '哪些属于必要步骤？', source: '制度', source_row: 2,
       options: [{ id: 'A', text: '步骤一' }, { id: 'B', text: '步骤二' }, { id: 'C', text: '无关步骤' }] }, state: {} };
+  const states = new Map<number, ExamRun['state']>();
   vi.mocked(readExamRun).mockImplementation(async () => structuredClone(server));
   vi.mocked(actOnExam).mockImplementation(async (_id, revision, payload) => {
     expect(revision).toBe(server.revision);
@@ -27,6 +28,13 @@ beforeEach(() => {
     if (payload.action === 'submit') server.state = { ...server.state, submitted: true, correct: server.question?.kind === 3 ? null : payload.selected?.length === 2 && payload.selected.includes('A') && payload.selected.includes('B'), feedback: { answer: server.question?.kind === 3 ? '参考内容' : ['A', 'B'], explanation: '解析哨兵' } };
     if (payload.action === 'assess') server.state = { ...server.state, assessment: payload.assessment };
     if (payload.action === 'next' || payload.action === 'skip') server = { ...server, position: 1, state: {}, question: { ...server.question!, id: 'q2', content: '第二题' } };
+    if (payload.action === 'jump') {
+      const target = payload.target!;
+      states.set(server.position, server.state);
+      server = { ...server, position: target, state: states.get(target) || {}, question: {
+        ...server.question!, id: target ? 'q2' : 'q1', content: target ? '第二题' : '第一题',
+      } };
+    }
     server.revision++;
     return structuredClone(server);
   });
@@ -96,6 +104,26 @@ describe('exam practice', () => {
     expect(vi.mocked(actOnExam).mock.calls.at(-1)?.[2]).toMatchObject({ selected: [], action: 'skip' });
     expect(container.textContent).toContain('第二题');
     expect(container.textContent).not.toContain('解析哨兵');
+  });
+
+  it('jumps by original question number after saving the draft and returns with the draft intact', async () => {
+    server.mode = 'random';
+    server.question_numbers = [17, 3];
+    server.answered_positions = [];
+    server.skipped_positions = [1];
+    await render();
+    await act(async () => container.querySelector<HTMLInputElement>('input[name="answer"]')!.click());
+    await click('题号');
+    expect(container.querySelector('[aria-current="step"]')?.getAttribute('aria-label')).toBe('第 17 题，未答');
+    expect(container.querySelector('[aria-label="第 3 题，已跳过"]')).toBeTruthy();
+    await click('3');
+    expect(vi.mocked(actOnExam).mock.calls.map(([, , payload]) => payload)).toEqual([
+      expect.objectContaining({ action: 'save', selected: ['A'] }), { action: 'jump', target: 1 },
+    ]);
+    expect(container.textContent).toContain('第二题');
+    await click('上一题');
+    expect(container.querySelector<HTMLInputElement>('input[name="answer"]')!.checked).toBe(true);
+    expect(container.querySelector('[aria-current="step"]')?.textContent).toBe('17');
   });
 
   it('restores written drafts and requires self-assessment before advancing', async () => {

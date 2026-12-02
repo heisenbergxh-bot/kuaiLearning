@@ -5,10 +5,12 @@ export interface ExamBank {
   id: string; title: string; status: 'draft' | 'published'; count: number;
   answered: number; review: number; independent: number; wrong: number;
   resume_id: string | null; can_practice: boolean; error_count: number;
+  has_practice?: boolean;
 }
 export interface ExamQuestion {
   id: string; kind: 0 | 1 | 2 | 3; content: string;
   options: { id: string; text: string }[]; source: string; source_row: number;
+  number?: number;
 }
 export interface Feedback { answer: string[] | string; explanation: string }
 export interface ExamWrongQuestion extends ExamQuestion, Feedback {
@@ -29,18 +31,30 @@ export interface ExamRun {
   id: string; bank_id: string; title: string; position: number; total: number;
   revision: number; done: boolean; question: ExamQuestion | null;
   answered?: number; skipped?: number;
+  continuous?: boolean; bank_answered?: number; bank_total?: number; wrong_count?: number;
+  can_advance?: boolean;
+  mode?: ExamPracticeMode | 'all' | 'review';
+  question_numbers?: number[];
+  answered_positions?: number[];
+  skipped_positions?: number[];
+  wrong_positions?: number[];
+  remaining?: number;
   state: {
     selected?: string[]; text?: string; uncertain?: boolean; submitted?: boolean;
     correct?: boolean | null; assistance?: 'none' | 'learned' | 'revealed';
-    feedback?: Feedback; assessment?: 'mastered' | 'partial' | 'again';
+    feedback?: Feedback; assessment?: 'mastered' | 'partial' | 'again' | null;
     learning_open?: boolean; teacher?: { role: string; content: string }[];
     learning_card?: string; teacher_revision?: number;
+    retaking?: boolean;
   };
 }
 export interface ExamDraft { selected: string[]; text: string; uncertain: boolean }
+export type ExamPracticeMode = 'sequential' | 'random' | 'wrong';
 export interface ExamAction extends Partial<ExamDraft> {
-  action: 'save' | 'submit' | 'learn' | 'reveal' | 'assess' | 'next' | 'skip' | 'retry_skipped';
+  action: 'save' | 'submit' | 'learn' | 'reveal' | 'assess' | 'next' | 'skip' | 'jump' | 'retry_skipped' | 'change_mode' | 'redo';
   assessment?: 'mastered' | 'partial' | 'again';
+  target?: number;
+  mode?: ExamPracticeMode;
 }
 export const listExams = () => requestJson<{ can_manage: boolean; items: ExamBank[] }>(root, { cache: 'no-store' });
 export function importExam(file: File, title: string) {
@@ -53,7 +67,7 @@ export const publishExam = (id: string, audience: string[]) => requestJson(`${ro
 export const deleteExamDraft = (id: string) => requestNoContent(`${root}/${id}`, { method: 'DELETE' });
 export const examSections = (id: string) => requestJson<string[]>(`${root}/${id}/sections`);
 export const listExamQuestions = (id: string, filters: URLSearchParams) => requestJson<ExamQuestionList>(`${root}/${id}/questions?${filters}`, { cache: 'no-store' });
-export const startExam = (id: string, mode: 'all' | 'review' | 'wrong', kind: number | null, sheet: string | null, limit: number, q?: string) => requestJson<{ id: string }>(`${root}/${id}/runs`, { method: 'POST', body: JSON.stringify({ mode, kind, sheet, limit, q }) });
+export const openExamPractice = (id: string, mode?: ExamPracticeMode) => requestJson<{ id: string }>(`${root}/${id}/practice`, { method: 'POST', body: JSON.stringify({ mode }) });
 export const readExamRun = (id: string) => requestJson<ExamRun>(`${root}/runs/${id}`, { cache: 'no-store' });
 export const actOnExam = (id: string, revision: number, payload: ExamAction) => requestJson<ExamRun>(`${root}/runs/${id}/action`, { method: 'POST', body: JSON.stringify({ revision, ...payload }) });
 export const askExamTeacher = (id: string, revision: number, question: string, language: 'zh' | 'en', mode: 'background' | 'chat' = 'chat') => requestJson<ExamRun>(`${root}/runs/${id}/teacher`, { method: 'POST', body: JSON.stringify({ revision, question, language, mode }) });

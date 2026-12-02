@@ -29,7 +29,8 @@ export function useExamPractice(runId: string, lang: 'zh' | 'en') {
   const accept = useCallback((incoming: ExamRun) => {
     const previous = latest.current;
     let value = incoming;
-    if (previous?.question?.id === incoming.question?.id && previous) {
+    if (previous && previous.question?.id === incoming.question?.id && previous.mode === incoming.mode
+        && !(incoming.state.retaking && !previous.state.retaking)) {
       // Teacher replies and answer responses may arrive out of order. Preserve
       // the newest answer state and the newest auxiliary learning content.
       const base = previous.revision > incoming.revision ? previous : incoming;
@@ -38,7 +39,11 @@ export function useExamPractice(runId: string, lang: 'zh' | 'en') {
         learning_card: help.state.learning_card, teacher_revision: help.state.teacher_revision } };
       if (!base.state.submitted && help.state.assistance === 'learned' && base.state.assistance !== 'revealed') value.state.assistance = 'learned';
     }
-    const changed = !previous || previous.question?.id !== value.question?.id;
+    if (!value.question_numbers && previous?.total === value.total) {
+      value = { ...value, question_numbers: previous.question_numbers };
+    }
+    const changed = !previous || previous.question?.id !== value.question?.id || previous.mode !== value.mode
+      || (!previous.state.retaking && value.state.retaking);
     latest.current = value;
     if (!alive.current) return;
     setRun(value);
@@ -101,12 +106,12 @@ export function useExamPractice(runId: string, lang: 'zh' | 'en') {
     const id = latest.current?.question?.id;
     return enqueue(async () => {
       if (latest.current?.question?.id !== id) return;
-      if (payload.action === 'learn' || payload.action === 'reveal') await save();
+      if (['learn', 'reveal', 'jump', 'change_mode'].includes(payload.action)) await save();
       const current = latest.current!;
       const request = payload.action === 'submit' || payload.action === 'skip'
         ? { ...payload, ...draftRef.current } : payload;
       accept(await actOnExam(runId, current.revision, request));
-      if (['submit', 'next', 'skip', 'retry_skipped'].includes(payload.action)) setSaveStatus('saved');
+      if (['submit', 'next', 'skip', 'jump', 'retry_skipped'].includes(payload.action)) setSaveStatus('saved');
     });
   };
 

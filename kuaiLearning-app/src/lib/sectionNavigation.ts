@@ -16,7 +16,7 @@ export function readSectionPath(subject: string, section: 'study' | 'exam' | 'la
     if (!path) return null;
     if (section !== 'exam' && isStudyPath(path)) return path;
     if (section !== 'study' && (
-      ['/exams', '/exams/history', '/exams/manage', '/exams/wrong'].includes(path)
+      ['/exams', '/exams/history', '/exams/manage'].includes(path)
       || isWrongQuestionsPath(path) || /^\/exams\/banks\/[^/]+\/questions$/.test(path)
     )) return path;
   } catch { /* storage is optional */ }
@@ -24,6 +24,7 @@ export function readSectionPath(subject: string, section: 'study' | 'exam' | 'la
 }
 
 export function rememberSectionPath(subject: string, path: string) {
+  if (/^\/exams\/banks\/[^/]+\/practice$/.test(path)) return;
   const section = isStudyPath(path) ? 'study' : isExamPath(path) && !path.startsWith('/exams/practice/') ? 'exam' : null;
   if (!section) return;
   try {
